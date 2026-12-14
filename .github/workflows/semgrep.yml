@@ -3,6 +3,11 @@ name: Reusable Semgrep Scan
 on:
   workflow_call:
 
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
 jobs:
   semgrep:
     runs-on: ubuntu-latest

@@ -3,6 +3,11 @@ name: Reusable Gitleaks Scan
 on:
   workflow_call:
 
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
 jobs:
   gitleaks:
     runs-on: ubuntu-latest

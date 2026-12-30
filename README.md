@@ -28,6 +28,24 @@ flowchart TD
     O --> Z[Authorized staging DAST and runtime monitoring]
 ```
 
+## Contribution history
+
+The original security workflows and the later DevSecOps extension are credited separately. The complete original implementation remains available in the [original security workflows archive](https://github.com/ci-cd-guru-s/security_workflow/tree/archive/original-security-workflows) at the pre-enhancement [commit](https://github.com/ci-cd-guru-s/security_workflow/commit/fa06f309e3ec5efc1772e59b701b142b7babbb9d). It is a historical reference, not a recommended production workflow revision.
+
+### Original contributions
+
+| Contributor | Work verified in Git history |
+|---|---|
+| [Bilal Adil](https://github.com/bilaladil736) | [Gitleaks secret scanning with SARIF](https://github.com/ci-cd-guru-s/security_workflow/commit/6c49a3e12f7edbf1cca5a4f5049cd9a2f97e5567), [reusable Semgrep scanning](https://github.com/ci-cd-guru-s/security_workflow/commit/512341cdb59134151cf22f1f507873ee055b4e00), [Gitleaks permissions](https://github.com/ci-cd-guru-s/security_workflow/commit/57ac5111aa4a9a4266dcef2b233390b56e9beaf5), [Semgrep permissions](https://github.com/ci-cd-guru-s/security_workflow/commit/c487319a53e88064107a546d03b97aa5c247e237), and [reusable Trivy workflow updates](https://github.com/ci-cd-guru-s/security_workflow/commit/fa06f309e3ec5efc1772e59b701b142b7babbb9d). |
+| [Fahad Ali](https://github.com/fahadAli195) | [Initial Trivy dependency scanner](https://github.com/ci-cd-guru-s/security_workflow/commit/9441f54c95161d299e687192b27bb93dd48c57e1) and [workflow_call refactor](https://github.com/ci-cd-guru-s/security_workflow/commit/c4dc3880ce4ab7c74b8c91d8fa0efe2e15d185a2). |
+| [mujeebllc](https://github.com/mujeebllc) | [Initial repository CI commit](https://github.com/ci-cd-guru-s/security_workflow/commit/a0bd3a71f1bc561be8bcc288938a9055b7b89490). |
+
+### Subsequent DevSecOps extension
+
+The [enhancement commit](https://github.com/ci-cd-guru-s/security_workflow/commit/915776bf299fdd9b67724d692c871d8d65584eb5), recorded under [hassanali-30](https://github.com/hassanali-30), extends the original work with security gates, scanner hardening, container release evidence, SBOM, signing and verification, Kubernetes validation, staging DAST, documentation and contract tests. The changes were integrated in [pull request #1](https://github.com/ci-cd-guru-s/security_workflow/pull/1).
+
+The original authors' commits remain in the repository history; this extension does not replace their attribution.
+
 ## Available workflows
 
 The original Gitleaks, Semgrep, and Trivy dependency workflow paths are retained. The additional Trivy compatibility entry point supports existing callers referring to `trivy.yml`.

@@ -30,7 +30,7 @@ flowchart TD
 
 ## Contribution history
 
-The original security workflows and the later DevSecOps extension are credited separately. The complete original implementation remains available in the [original security workflows archive](https://github.com/ci-cd-guru-s/security_workflow/tree/archive/original-security-workflows) at the pre-enhancement [commit](https://github.com/ci-cd-guru-s/security_workflow/commit/fa06f309e3ec5efc1772e59b701b142b7babbb9d). It is a historical reference, not a recommended production workflow revision.
+The original security workflows and the later DevSecOps extension are credited separately. All ten historical revisions are indexed and preserved in the [original-workflows/ folder](original-workflows/README.md), grouped by contributor. The complete original implementation remains available in the [original security workflows archive](https://github.com/ci-cd-guru-s/security_workflow/tree/archive/original-security-workflows) at the pre-enhancement [commit](https://github.com/ci-cd-guru-s/security_workflow/commit/fa06f309e3ec5efc1772e59b701b142b7babbb9d). It is a historical reference, not a recommended production workflow revision.
 
 ### Original contributions
 

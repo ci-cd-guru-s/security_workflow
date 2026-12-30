@@ -1,0 +1,56 @@
+name: Reusable Trivy Scan
+
+on:
+  workflow_call:
+    inputs:
+      scan-type:
+        description: 'Type of scan (fs, config, image)'
+        required: false
+        default: 'fs'
+        type: string
+      scan-ref:
+        description: 'Path to scan (for fs/config) or image reference (for image)'
+        required: false
+        default: '.'
+        type: string
+      severity:
+        description: 'Severities to report'
+        required: false
+        default: 'CRITICAL,HIGH'
+        type: string
+      exit-code:
+        description: 'Exit code when findings are found (0 = report-only, 1 = fail)'
+        required: false
+        default: '0'
+        type: string
+
+permissions:
+  contents: read
+  security-events: write   # Required to upload SARIF to Code Scanning
+  actions: read            # Required for private repos / PR comments
+
+jobs:
+  trivy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v6
+
+      - name: Run Trivy Scanner
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: ${{ inputs.scan-type }}
+          scan-ref: ${{ inputs.scan-ref }}
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          severity: ${{ inputs.severity }}
+          exit-code: ${{ inputs.exit-code }}
+          # Caching the vulnerability DB speeds up subsequent runs
+          cache: true
+
+      - name: Upload Trivy SARIF to Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: 'trivy-results.sarif'
+          category: 'trivy'

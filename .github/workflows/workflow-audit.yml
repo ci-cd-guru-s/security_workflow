@@ -1,0 +1,35 @@
+name: GitHub Actions security audit
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  zizmor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install zizmor
+        run: python -I -m pip install --disable-pip-version-check zizmor==1.21.0
+      - name: Audit workflow files
+        run: zizmor --no-online-audits --strict-collection --min-severity high --format json .github/workflows > "$RUNNER_TEMP/zizmor.json"
+      - name: Validate report
+        id: report
+        if: always()
+        run: |
+          python3 -I -c 'import json,sys; assert isinstance(json.load(open(sys.argv[1])), list)' "$RUNNER_TEMP/zizmor.json"
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - name: Retain scan evidence
+        if: ${{ always() && steps.report.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: zizmor-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/zizmor.json
+          if-no-files-found: error
+          retention-days: 14

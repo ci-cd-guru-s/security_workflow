@@ -1,0 +1,43 @@
+name: Dockerfile lint
+on:
+  workflow_call:
+    inputs:
+      dockerfile:
+        type: string
+        default: Dockerfile
+permissions:
+  contents: read
+jobs:
+  hadolint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Lint Dockerfile
+        env:
+          DOCKERFILE: ${{ inputs.dockerfile }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$DOCKERFILE" != /* ]] || exit 1
+          file=$(realpath -e -- "$GITHUB_WORKSPACE/$DOCKERFILE")
+          [[ "$file" == "$GITHUB_WORKSPACE/"* && -f "$file" ]] || exit 1
+          docker run --rm --network none -i hadolint/hadolint:v2.14.0 \
+            hadolint --failure-threshold error --format json - < "$file" > "$RUNNER_TEMP/hadolint.json"
+      - name: Validate report
+        id: report
+        if: always()
+        run: |
+          python3 -I -c 'import json,sys; assert isinstance(json.load(open(sys.argv[1])), list)' "$RUNNER_TEMP/hadolint.json"
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - name: Retain scan evidence
+        if: ${{ always() && steps.report.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hadolint-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hadolint.json
+          if-no-files-found: error
+          retention-days: 14

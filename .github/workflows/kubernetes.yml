@@ -1,0 +1,130 @@
+name: Kubernetes GitOps security
+on:
+  workflow_call:
+    inputs:
+      overlay:
+        description: Repository-relative Kustomize directory
+        type: string
+        default: kubernetes/notes-app/base
+      schema-dir:
+        description: Directory of vetted local CRD JSON schemas (Group/Kind_APIVersion.json)
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  manifests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install validators
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          python -I -m pip install --disable-pip-version-check PyYAML==6.0.2
+          GOBIN="$RUNNER_TEMP/bin" GOSUMDB=sum.golang.org go install github.com/yannh/kubeconform/cmd/kubeconform@v0.7.0
+      - name: Render and validate schemas (including supplied CRDs)
+        id: schema
+        env:
+          OVERLAY: ${{ inputs.overlay }}
+          SCHEMA_DIR: ${{ inputs.schema-dir }}
+        run: |
+          set -euo pipefail
+          [[ "$OVERLAY" != /* && "$SCHEMA_DIR" != /* ]]
+          overlay=$(realpath -e -- "$GITHUB_WORKSPACE/$OVERLAY")
+          schemas=$(realpath -e -- "$GITHUB_WORKSPACE/$SCHEMA_DIR")
+          [[ "$overlay" == "$GITHUB_WORKSPACE/"* && "$schemas" == "$GITHUB_WORKSPACE/"* ]]
+          [[ -d "$overlay" && -d "$schemas" ]]
+          kubectl kustomize "$overlay" > "$RUNNER_TEMP/manifests.yaml"
+          [[ -s "$RUNNER_TEMP/manifests.yaml" ]]
+          rc=0
+          "$RUNNER_TEMP/bin/kubeconform" -strict -summary -output json \
+            -schema-location default \
+            -schema-location "$schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+            "$RUNNER_TEMP/manifests.yaml" > "$RUNNER_TEMP/kubeconform.json" || rc=$?
+          python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])); assert isinstance(r.get("summary"),dict)' "$RUNNER_TEMP/kubeconform.json"
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+          [[ "$rc" == 0 ]]
+      - name: Retain schema validation report
+        if: ${{ always() && steps.schema.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gitops-schema-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/kubeconform.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Enforce workload policy
+        id: policy
+        run: |
+          python3 -I - "$RUNNER_TEMP/manifests.yaml" "$RUNNER_TEMP/workload-policy.json" <<'POLICY'
+          import json, os, re, sys, yaml
+          with open(sys.argv[1]) as src:
+              docs = [d for d in yaml.safe_load_all(src) if d is not None]
+          if not docs:
+              raise SystemExit("No Kubernetes resources rendered")
+          errors, warnings = [], []
+          count = 0
+          for d in docs:
+              if not isinstance(d, dict) or "kind" not in d:
+                  raise SystemExit("Invalid Kubernetes resource")
+              kind = d["kind"]
+              spec = d.get("spec", {})
+              if kind == "Pod":
+                  pod = spec
+              elif kind in {"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "Rollout"}:
+                  pod = spec.get("template", {}).get("spec", {})
+              elif kind == "CronJob":
+                  pod = spec.get("jobTemplate", {}).get("spec", {}).get("template", {}).get("spec", {})
+              else:
+                  continue
+              count += 1
+              name = f"{kind}/{d.get('metadata', {}).get('name', '?')}"
+              for setting in ("hostNetwork", "hostPID", "hostIPC"):
+                  if pod.get(setting, False):
+                      errors.append(f"{name}: {setting} enabled")
+              for v in pod.get("volumes", []):
+                  if "hostPath" in v:
+                      errors.append(f"{name}: hostPath volume")
+              containers = pod.get("containers", [])
+              if not containers:
+                  errors.append(f"{name}: missing containers")
+              for c in containers + pod.get("initContainers", []) + pod.get("ephemeralContainers", []):
+                  label = f"{name}/{c.get('name', '?')}"
+                  sc = c.get("securityContext", {})
+                  if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._/:-]*@sha256:[a-f0-9]{64}", c.get("image", "")):
+                      errors.append(f"{label}: image must be digest-pinned")
+                  if sc.get("privileged") is True or sc.get("allowPrivilegeEscalation") is True:
+                      errors.append(f"{label}: privileged or explicit privilege escalation")
+                  if sc.get("capabilities", {}).get("add"):
+                      errors.append(f"{label}: added Linux capabilities")
+                  if sc.get("runAsUser", pod.get("securityContext", {}).get("runAsUser")) == 0:
+                      errors.append(f"{label}: explicitly running as root")
+                  if sc.get("allowPrivilegeEscalation") is not False:
+                      warnings.append(f"{label}: set allowPrivilegeEscalation false")
+                  if sc.get("runAsNonRoot", pod.get("securityContext", {}).get("runAsNonRoot")) is not True:
+                      warnings.append(f"{label}: review runAsNonRoot")
+                  if not c.get("resources", {}).get("limits"):
+                      warnings.append(f"{label}: missing resource limits")
+          if not count:
+              errors.append("No recognized workloads rendered")
+          with open(sys.argv[2], "w") as out:
+              json.dump({"workloads": count, "errors": errors, "warnings": warnings}, out, indent=2)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("ready=true\n")
+          print(f"Workloads: {count}; blocking issues: {len(errors)}; warnings: {len(warnings)}")
+          raise SystemExit(bool(errors))
+          POLICY
+      - name: Retain workload policy report
+        if: ${{ always() && steps.policy.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gitops-policy-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/workload-policy.json
+          retention-days: 14
+          if-no-files-found: error

@@ -1,0 +1,70 @@
+name: Published image scan and SBOM
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Published image, immutable digest required
+        type: string
+        required: true
+permissions:
+  contents: read
+  packages: read
+jobs:
+  sbom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate GHCR digest
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          [[ "$IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$ ]]
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+        with:
+          version: v0.70.0
+          cache: false
+      - name: Scan immutable image for high and critical vulnerabilities
+        id: image-scan
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          rc=0
+          trivy image --scanners vuln --severity HIGH,CRITICAL --ignorefile /dev/null --exit-code 42 --format json --output image-scan.json --timeout 15m "$IMAGE" || rc=$?
+          if [[ "$rc" != 0 && "$rc" != 42 ]]; then exit "$rc"; fi
+          python3 -I -c 'import json; r=json.load(open("image-scan.json")); assert isinstance(r["SchemaVersion"],int) and "ArtifactName" in r'
+          trivy convert --format sarif --output image-scan.sarif image-scan.json
+          python3 -I -c 'import json; r=json.load(open("image-scan.sarif")); assert r["version"] == "2.1.0" and isinstance(r["runs"],list)'
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+          [[ "$rc" == 0 ]]
+      - name: Retain image scan
+        if: ${{ always() && steps.image-scan.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: image-scan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/image-scan.sarif
+          if-no-files-found: error
+          retention-days: 14
+      - name: Generate and validate CycloneDX SBOM
+        id: report
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          set -euo pipefail
+          trivy image --format cyclonedx --output "$RUNNER_TEMP/sbom.cdx.json" --timeout 15m "$IMAGE"
+          python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["bomFormat"] == "CycloneDX" and isinstance(r.get("components", []),list) and "metadata" in r' "$RUNNER_TEMP/sbom.cdx.json"
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - name: Retain scan evidence
+        if: ${{ always() && steps.report.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sbom-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 14

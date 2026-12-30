@@ -1,0 +1,75 @@
+name: Central security gate
+on:
+  workflow_call:
+    inputs:
+      dockerfile:
+        description: Dockerfile pathname, empty to skip
+        type: string
+        default: ''
+      scan-config:
+        description: Scan repository configuration and IaC
+        type: boolean
+        default: true
+      upload-sarif:
+        description: Enable GitHub code scanning publishing
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+jobs:
+  secrets:
+    uses: ./.github/workflows/gitleaks.yml
+    with:
+      enforce: true
+      upload-sarif: ${{ inputs.upload-sarif }}
+  sast:
+    uses: ./.github/workflows/semgrep.yml
+    with:
+      enforce: true
+      upload-sarif: ${{ inputs.upload-sarif }}
+  dependencies:
+    uses: ./.github/workflows/trivy-dependencies.yml
+    with:
+      scan-type: fs
+      exit-code: '1'
+      upload-sarif: ${{ inputs.upload-sarif }}
+  configuration:
+    if: inputs.scan-config
+    uses: ./.github/workflows/trivy-dependencies.yml
+    with:
+      scan-type: config
+      exit-code: '1'
+      upload-sarif: ${{ inputs.upload-sarif }}
+  workflows:
+    uses: ./.github/workflows/workflow-audit.yml
+  dockerfile:
+    if: inputs.dockerfile != ''
+    uses: ./.github/workflows/dockerfile.yml
+    with:
+      dockerfile: ${{ inputs.dockerfile }}
+  security-gate:
+    name: Security Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs: [secrets, sast, dependencies, configuration, workflows, dockerfile]
+    permissions: {}
+    steps:
+      - name: Evaluate required checks
+        env:
+          SECRETS: ${{ needs.secrets.result }}
+          SAST: ${{ needs.sast.result }}
+          DEPENDENCIES: ${{ needs.dependencies.result }}
+          WORKFLOWS: ${{ needs.workflows.result }}
+          CONFIGURATION: ${{ needs.configuration.result }}
+          DOCKERFILE: ${{ needs.dockerfile.result }}
+          CONFIG_ENABLED: ${{ inputs.scan-config }}
+          DOCKERFILE_PATH: ${{ inputs.dockerfile }}
+        run: |
+          set -euo pipefail
+          for status in "$SECRETS" "$SAST" "$DEPENDENCIES" "$WORKFLOWS"; do [[ "$status" == success ]] || exit 1; done
+          if [[ "$CONFIG_ENABLED" == true ]]; then [[ "$CONFIGURATION" == success ]]; else [[ "$CONFIGURATION" == skipped ]]; fi
+          if [[ -n "$DOCKERFILE_PATH" ]]; then [[ "$DOCKERFILE" == success ]]; else [[ "$DOCKERFILE" == skipped ]]; fi
+          echo "Required security checks passed." >> "$GITHUB_STEP_SUMMARY"

@@ -1,31 +1,73 @@
-name: Reusable Gitleaks Scan
-
+name: Reusable Gitleaks scan
 on:
   workflow_call:
-
+    inputs:
+      enforce:
+        description: Fail when blocking findings exist
+        type: boolean
+        default: true
+      upload-sarif:
+        description: Upload findings to GitHub code scanning (requires feature and permissions)
+        type: boolean
+        default: true
 permissions:
   contents: read
   security-events: write
   actions: read
-
 jobs:
   gitleaks:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          persist-credentials: false
           fetch-depth: 0
-
-      - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@v3
+      - name: Scan Git history (redacted; no license token)
+        id: report
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
-
-      - name: Upload Gitleaks SARIF
-        if: always()
-        uses: github/codeql-action/upload-sarif@v4
+          ENFORCE: ${{ inputs.enforce }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gitleaks-report"
+          rc=0
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/repo:ro" -v "$RUNNER_TEMP/gitleaks-report:/report" \
+            ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact=100 --no-banner \
+            --log-opts="--all" --report-format sarif --report-path /report/results.sarif --exit-code 42 || rc=$?
+          if [[ "$rc" != 0 && "$rc" != 42 ]]; then exit "$rc"; fi
+          python3 -I - "$RUNNER_TEMP/gitleaks-report/results.sarif" "$RUNNER_TEMP/gitleaks.sarif" <<'SANITIZE'
+          import json, sys
+          data = json.load(open(sys.argv[1]))
+          if data.get("version") != "2.1.0" or not isinstance(data.get("runs"), list):
+              raise SystemExit("Invalid Gitleaks report")
+          for run in data["runs"]:
+              for result in run.get("results", []):
+                  for loc in result.get("locations", []):
+                      loc.get("physicalLocation", {}).get("region", {}).pop("snippet", None)
+                  fp = result.get("partialFingerprints", {})
+                  for key in ("commitMessage", "email", "author"):
+                      fp.pop(key, None)
+          with open(sys.argv[2], "w") as out:
+              json.dump(data, out)
+          SANITIZE
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+          if [[ "$rc" == 42 ]]; then
+            echo "::warning::Possible secrets found. Rotate confirmed credentials; do not print matches."
+            if [[ "$ENFORCE" == true ]]; then exit 1; fi
+          fi
+      - name: Retain scan evidence
+        if: ${{ always() && steps.report.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          sarif_file: results.sarif
+          name: gitleaks-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gitleaks.sarif
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload to code scanning (when enabled)
+        if: ${{ always() && inputs.upload-sarif && steps.report.outputs.ready == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false) && github.actor != 'dependabot[bot]' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          sarif_file: ${{ runner.temp }}/gitleaks.sarif
           category: gitleaks

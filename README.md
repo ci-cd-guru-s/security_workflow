@@ -1,8 +1,8 @@
-# CI/CD Gurus security workflows
+# CI/CD Gurus | Security Workflow
 
 Central, reusable GitHub Actions for the Notes application repositories. The security repository owns policy and reusable jobs; the service repositories keep their build and deployment workflows.
 
-> **Rollout status:** this change is a proposed, review-ready implementation. It does not deploy a service, configure GHCR, modify Argo CD, change branch protection, or change a caller repository. Run the workflows on a test branch before enforcing them.
+> **Rollout status:** the centralized workflow implementation is ready for staged adoption. Existing consumer repositories and deployment settings are not changed by this repository. Run hosted integration tests before enforcing the new gates in production.
 
 ## Flow
 
@@ -30,6 +30,8 @@ flowchart TD
 
 ## Available workflows
 
+The original Gitleaks, Semgrep, and Trivy dependency workflow paths are retained. The additional Trivy compatibility entry point supports existing callers referring to `trivy.yml`.
+
 | File | Purpose | Blocking behavior |
 |---|---|---|
 | `security.yml` | Combined PR source security checks | Every required job must succeed |
@@ -46,6 +48,19 @@ flowchart TD
 | `kubernetes.yml` | Kustomize render, Kubeconform schemas and workload policy | Invalid schema, mutable image, privileged or unsafe host access blocks |
 | `dast.yml` | Explicitly configured, authorized HTTPS staging ZAP passive baseline | Manual protected-branch run only |
 | `self-test.yml` | Offline workflow contract and policy checks | Test failure blocks |
+
+## Secure development lifecycle
+
+| Phase | Security activities |
+|---|---|
+| 1. Security design | Data classification, role-based authorization, secure authentication, privacy and threat modeling |
+| 2. Development | Pull-request review, secret detection, static analysis, dependency scanning and security tests |
+| 3. Security assessment | API and web application testing, vulnerability assessment and remediation |
+| 4. Release | Container scanning, immutable digests, SBOM, signing and verification |
+| 5. Deployment | Kubernetes access controls, network isolation, TLS, protected secrets, backup and controlled GitOps |
+| 6. Operations | Security monitoring, vulnerability management, incident handling, logging and recovery validation |
+
+Application-layer and operational controls require implementation in their respective services and infrastructure. The shared workflow repository does not deploy or configure them automatically.
 
 ## Integration
 
@@ -113,7 +128,7 @@ For protected release builds, see the [release job example](examples/release-job
 - [ ] Vendor CRD schemas matching the deployed Kubernetes extensions and verify trusted image identities.
 - [ ] Authorize and configure staging DAST separately.
 
-The shared repository does not automatically alter or deploy any consumer repository. Existing release and GitOps workflows must be integrated and tested by their maintainers.
+The shared repository does not automatically alter or deploy any consumer repository. Report security concerns privately to maintainers; never publish credentials, personal data, internal infrastructure details, or sensitive logs in public issues. Existing release and GitOps workflows must be integrated and tested by their maintainers.
 
 ## Local tests
 

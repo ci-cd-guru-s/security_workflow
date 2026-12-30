@@ -40,9 +40,13 @@ The original security workflows and the later DevSecOps extension are credited s
 | [Fahad Ali](https://github.com/fahadAli195) | [Initial Trivy dependency scanner](https://github.com/ci-cd-guru-s/security_workflow/commit/9441f54c95161d299e687192b27bb93dd48c57e1) and [workflow_call refactor](https://github.com/ci-cd-guru-s/security_workflow/commit/c4dc3880ce4ab7c74b8c91d8fa0efe2e15d185a2). |
 | [mujeebllc](https://github.com/mujeebllc) | [Initial repository CI commit](https://github.com/ci-cd-guru-s/security_workflow/commit/a0bd3a71f1bc561be8bcc288938a9055b7b89490). |
 
-### Subsequent DevSecOps extension
+### DevSecOps extension — Hassan Ali
 
-The [enhancement commit](https://github.com/ci-cd-guru-s/security_workflow/commit/915776bf299fdd9b67724d692c871d8d65584eb5), recorded under [hassanali-30](https://github.com/hassanali-30), extends the original work with security gates, scanner hardening, container release evidence, SBOM, signing and verification, Kubernetes validation, staging DAST, documentation and contract tests. The changes were integrated in [pull request #1](https://github.com/ci-cd-guru-s/security_workflow/pull/1).
+| Contributor | Work verified in Git history |
+|---|---|
+| **[Hassan Ali](https://github.com/hassanali-30)** | [Centralized DevSecOps enhancement](https://github.com/ci-cd-guru-s/security_workflow/commit/915776bf299fdd9b67724d692c871d8d65584eb5): security architecture, hardened reusable scanners, security and release gates, SBOM, Cosign signing, Kubernetes validation, staging DAST, documentation and automated contract tests. |
+
+The [enhancement commit](https://github.com/ci-cd-guru-s/security_workflow/commit/915776bf299fdd9b67724d692c871d8d65584eb5), recorded under [Hassan Ali (hassanali-30)](https://github.com/hassanali-30), extends the original work with security gates, scanner hardening, container release evidence, SBOM, signing and verification, Kubernetes validation, staging DAST, documentation and contract tests. The changes were integrated in [pull request #1](https://github.com/ci-cd-guru-s/security_workflow/pull/1).
 
 The original authors' commits remain in the repository history; this extension does not replace their attribution.
 

@@ -55,6 +55,66 @@ Existing callers passing Trivy `exit-code: '0'` remain report-only for vulnerabi
 
 See [architecture and adoption](docs/SECURITY_FLOW.md), [policy and incident response](docs/SECURITY_POLICY.md), [validation checklist](docs/VALIDATION.md), and [security disclosure](SECURITY.md).
 
+## Quick start
+
+Add a workflow such as `.github/workflows/security.yml` to a **consumer repository** after the security team has approved the central workflow revision. This example pins the reviewed initial implementation commit rather than a floating branch.
+
+```yaml
+name: Source security
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 2 * * 1'
+
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+
+jobs:
+  security:
+    uses: ci-cd-guru-s/security_workflow/.github/workflows/security.yml@915776bf299fdd9b67724d692c871d8d65584eb5
+    with:
+      dockerfile: Dockerfile
+      scan-config: true
+      upload-sarif: true
+```
+
+Set `dockerfile: ''` when the repository does not contain a Dockerfile. If GitHub code scanning is unavailable, set `upload-sarif: false`. No inherited secrets are needed by the source security gate.
+
+### Repository integration
+
+| Consumer repository | Recommended integration |
+|---|---|
+| [notes-frontend](https://github.com/ci-cd-guru-s/notes-frontend) | [Source security example](examples/notes-frontend.yml); scan and verify the container before updating GitOps |
+| [note-backend](https://github.com/ci-cd-guru-s/note-backend) | [Source security example](examples/note-backend.yml); retain API tests and dependency audit |
+| [notes-database](https://github.com/ci-cd-guru-s/notes-database) | [Source security example](examples/notes-database.yml); scan the database image and verify its digest |
+| [notes-gitops](https://github.com/ci-cd-guru-s/notes-gitops) | [GitOps example](examples/notes-gitops.yml); validate manifests and verify trusted image signatures |
+
+For protected release builds, see the [release job example](examples/release-jobs.yml). The release gate runs after publishing an immutable GHCR image digest and must succeed before creating a GitOps update. The [staging DAST example](examples/staging-dast.yml) requires explicit authorization and a configured staging URL.
+
+## Findings and evidence
+
+- Required scanners and gates fail when they encounter blocking findings, execution errors, or invalid required evidence.
+- Validated reports are retained as workflow artifacts for 14 days; supported SARIF findings can also appear in the GitHub Security tab when enabled.
+- Secret findings are sanitized before report upload. Confirmed credentials must be revoked or rotated, not copied into public issues.
+- Exceptions require documented risk acceptance, a named owner, a narrow scope, and an expiry date. See the [security policy](docs/SECURITY_POLICY.md).
+
+## Adoption checklist
+
+- [ ] Run contract tests and review upstream scanner versions and action pins.
+- [ ] Run hosted smoke tests in a disposable repository, including failing scan fixtures.
+- [ ] Approve the central workflow revision and pin callers to its commit SHA.
+- [ ] Enable applicable code scanning and GHCR package permissions.
+- [ ] Require the source and release gates on the appropriate protected branches.
+- [ ] Vendor CRD schemas matching the deployed Kubernetes extensions and verify trusted image identities.
+- [ ] Authorize and configure staging DAST separately.
+
+The shared repository does not automatically alter or deploy any consumer repository. Existing release and GitOps workflows must be integrated and tested by their maintainers.
+
 ## Local tests
 
 ```sh

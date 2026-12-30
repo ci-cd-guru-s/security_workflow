@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="A visual guide to the centralized CI/CD security workflow.">
+  <title>Security Workflow | Control Plane</title>
+  <style>
+    :root {
+      --bg: #080d14;
+      --panel: #101923;
+      --panel-2: #131f2a;
+      --line: #263642;
+      --text: #edf4f5;
+      --muted: #91a2aa;
+      --mint: #74e2bd;
+      --mint-dark: #123b34;
+      --amber: #edc27d;
+      --blue: #8ebdff;
+      --red: #ff8e8e;
+      --radius: 18px;
+      font: 14px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 78% -14%, rgba(55, 135, 122, .18), transparent 38rem),
+        linear-gradient(180deg, #0a1118 0%, var(--bg) 55%);
+    }
+    button, a { font: inherit; }
+    a { color: inherit; text-decoration: none; }
+    button { cursor: pointer; }
+    .shell { width: min(1200px, calc(100% - 44px)); margin: 0 auto; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      min-height: 76px; border-bottom: 1px solid rgba(145,162,170,.14);
+    }
+    .brand { display: flex; gap: 12px; align-items: center; }
+    .brand-mark {
+      width: 36px; height: 36px; display: grid; place-items: center;
+      border: 1px solid rgba(116,226,189,.42); border-radius: 11px;
+      color: var(--mint); background: rgba(116,226,189,.09);
+    }
+    .brand-name { font-size: 11px; font-weight: 800; letter-spacing: .16em; }
+    .brand-sub { color: var(--muted); font-size: 11px; margin-top: 2px; }
+    .nav { display: flex; gap: 26px; align-items: center; color: #b1c0c5; font-size: 12px; }
+    .nav a:hover, .text-link:hover { color: var(--mint); }
+    .nav .repo-link { color: var(--mint); border: 1px solid rgba(116,226,189,.25); padding: 9px 13px; border-radius: 10px; }
+    .hero { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(300px,.8fr); gap: 48px; align-items: center; padding: 64px 0 42px; }
+    .eyebrow { display: flex; align-items: center; gap: 9px; color: var(--mint); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; font-weight: 800; }
+    .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 14px var(--mint); }
+    h1 { font-size: clamp(38px, 5.4vw, 68px); line-height: 1.02; letter-spacing: -.055em; font-weight: 680; margin: 18px 0 17px; max-width: 700px; }
+    .hero-copy { color: #a7b5ba; max-width: 630px; font-size: 15px; line-height: 1.8; margin: 0; }
+    .hero-actions { display: flex; align-items: center; gap: 12px; margin-top: 27px; flex-wrap: wrap; }
+    .button {
+      display: inline-flex; align-items: center; gap: 9px; border: 1px solid transparent;
+      border-radius: 11px; padding: 11px 15px; font-size: 12px; font-weight: 750;
+      transition: transform .18s ease, border-color .18s ease, background .18s ease;
+    }
+    .button:hover { transform: translateY(-1px); }
+    .button-primary { color: #08130f; background: var(--mint); }
+    .button-secondary { color: var(--text); background: #111b24; border-color: var(--line); }
+    .button:disabled { cursor: wait; opacity: .65; transform: none; }
+    .hero-card {
+      position: relative; overflow: hidden; border: 1px solid #28403f; border-radius: 22px;
+      background: linear-gradient(150deg, rgba(20,43,43,.92), rgba(16,25,35,.96) 62%);
+      min-height: 270px; padding: 25px;
+      box-shadow: 0 25px 80px rgba(0,0,0,.24);
+    }
+    .hero-card::after { content: ""; position: absolute; width: 230px; height: 230px; border: 1px solid rgba(116,226,189,.12); border-radius: 50%; right: -92px; bottom: -125px; box-shadow: 0 0 0 28px rgba(116,226,189,.025), 0 0 0 60px rgba(116,226,189,.018); }
+    .card-top { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
+    .card-label { color: var(--muted); text-transform: uppercase; letter-spacing: .12em; font-size: 9px; font-weight: 800; }
+    .live-pill { display: flex; align-items: center; gap: 7px; color: var(--mint); background: rgba(116,226,189,.09); border: 1px solid rgba(116,226,189,.2); border-radius: 99px; padding: 5px 9px; font-size: 10px; font-weight: 750; }
+    .signal { margin: 30px 0 22px; display: flex; align-items: center; gap: 8px; }
+    .signal span { height: 5px; flex: 1; border-radius: 99px; background: linear-gradient(90deg, #4bc8a0, #8ae4c5); }
+    .signal span:nth-child(2) { opacity: .82; }.signal span:nth-child(3) { opacity: .65; }.signal span:nth-child(4) { opacity: .48; }
+    .signal-dot { width: 13px; height: 13px; border: 3px solid #1e6856; background: var(--mint); border-radius: 50%; box-shadow: 0 0 18px rgba(116,226,189,.5); }
+    .hero-card h2 { font-size: 20px; letter-spacing: -.025em; margin: 0 0 8px; }
+    .hero-card p { color: #9cb0b2; font-size: 12px; max-width: 365px; margin: 0; line-height: 1.7; }
+    .gate-line { display: flex; gap: 8px; align-items: center; margin-top: 21px; color: #c7d8d4; font-size: 10px; }
+    .gate-line strong { color: var(--mint); font-weight: 700; }
+    .metrics { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin: 0 0 60px; }
+    .metric { border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; background: rgba(16,25,35,.68); }
+    .metric b { display: block; color: var(--text); font-size: 19px; letter-spacing: -.04em; }
+    .metric span { display: block; color: var(--muted); font-size: 10px; margin-top: 3px; }
+    section { scroll-margin-top: 26px; }
+    .section-head { display: flex; align-items: end; justify-content: space-between; gap: 25px; margin-bottom: 18px; }
+    .section-kicker { color: var(--mint); font-weight: 800; letter-spacing: .17em; font-size: 9px; text-transform: uppercase; }
+    h2.section-title { font-size: 25px; letter-spacing: -.045em; margin: 6px 0 0; }
+    .section-desc { color: var(--muted); max-width: 480px; font-size: 12px; margin: 0; }
+    .pipeline { margin-bottom: 62px; }
+    .stage-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; }
+    .stage {
+      border: 1px solid var(--line); background: linear-gradient(155deg, rgba(18,29,39,.95), rgba(13,20,28,.96));
+      border-radius: var(--radius); padding: 17px; min-height: 275px; position: relative; overflow: hidden;
+    }
+    .stage::before { content: ""; position: absolute; left: 17px; top: 0; height: 2px; width: 42px; background: var(--mint); opacity: .9; }
+    .stage:nth-child(2)::before { background: var(--blue); }.stage:nth-child(3)::before { background: var(--amber); }.stage:nth-child(4)::before { background: #c8a4ff; }
+    .stage-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .stage-index { color: #71838c; letter-spacing: .12em; font-size: 9px; font-weight: 800; }
+    .stage-icon { width: 33px; height: 33px; display: grid; place-items: center; border: 1px solid #2d4148; color: var(--mint); border-radius: 10px; background: #122523; }
+    .stage:nth-child(2) .stage-icon { color: var(--blue); background: #132337; }.stage:nth-child(3) .stage-icon { color: var(--amber); background: #302719; }.stage:nth-child(4) .stage-icon { color: #c8a4ff; background: #241c31; }
+    .stage h3 { font-size: 16px; margin: 14px 0 7px; letter-spacing: -.025em; }
+    .stage p { color: #9babb1; font-size: 11px; line-height: 1.7; margin: 0; }
+    .tag-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 15px 0; }
+    .tag { font-size: 9px; color: #b8c7cb; border: 1px solid #293942; border-radius: 6px; padding: 4px 7px; background: #111c24; }
+    details { margin-top: auto; padding-top: 11px; border-top: 1px solid rgba(145,162,170,.13); }
+    summary { color: var(--mint); cursor: pointer; list-style: none; font-size: 10px; font-weight: 700; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; float: right; color: #81a49e; font-size: 14px; line-height: 10px; }
+    details[open] summary::after { content: "−"; }
+    .details-copy { color: #aab8bc; padding-top: 8px; font-size: 10px; line-height: 1.7; }
+    .content-grid { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(270px,.7fr); gap: 14px; margin-bottom: 62px; }
+    .panel { border: 1px solid var(--line); border-radius: var(--radius); background: rgba(16,25,35,.76); overflow: hidden; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 18px; border-bottom: 1px solid rgba(145,162,170,.12); }
+    .panel-head strong { font-size: 12px; }.panel-head span { color: var(--muted); font-size: 10px; }
+    .runs { padding: 3px 18px 9px; }
+    .run-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid rgba(145,162,170,.1); }
+    .run-row:last-child { border-bottom: 0; }
+    .run-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #e2ebec; font-size: 11px; font-weight: 650; }
+    .run-meta { color: #82949a; font-size: 9px; margin-top: 3px; }
+    .status { border-radius: 999px; border: 1px solid #34444c; color: #c4d0d2; background: #17222a; padding: 4px 8px; font-size: 9px; font-weight: 750; white-space: nowrap; }
+    .status.success { color: var(--mint); border-color: rgba(116,226,189,.22); background: rgba(116,226,189,.08); }
+    .status.failure { color: var(--red); border-color: rgba(255,142,142,.24); background: rgba(255,142,142,.08); }
+    .status.running { color: var(--blue); border-color: rgba(142,189,255,.24); background: rgba(142,189,255,.08); }
+    .status.unknown { color: var(--amber); border-color: rgba(237,194,125,.24); background: rgba(237,194,125,.08); }
+    .empty { padding: 18px 0; color: var(--muted); font-size: 11px; }
+    .workflow-list { padding: 7px 17px 15px; display: grid; gap: 8px; }
+    .workflow-link { padding: 10px 11px; border: 1px solid rgba(145,162,170,.13); background: rgba(255,255,255,.015); border-radius: 10px; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .workflow-link:hover { border-color: rgba(116,226,189,.4); background: rgba(116,226,189,.04); }
+    .workflow-link strong { font-size: 10px; display: block; }.workflow-link small { color: var(--muted); font-size: 9px; display: block; margin-top: 2px; }
+    .workflow-link i { color: var(--mint); font-style: normal; font-size: 16px; }
+    .people { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin: 18px 0 55px; }
+    .person { border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: rgba(16,25,35,.65); }
+    .person .role { color: var(--muted); font-size: 9px; text-transform: uppercase; letter-spacing: .12em; }
+    .person h3 { margin: 9px 0 4px; font-size: 13px; }.person p { margin: 0; font-size: 10px; color: #92a3a9; line-height: 1.6; }
+    .person.highlight { border-color: rgba(116,226,189,.35); background: linear-gradient(145deg, rgba(24,58,50,.55), rgba(16,25,35,.75)); }
+    .person.highlight .role { color: var(--mint); }
+    .footer { border-top: 1px solid rgba(145,162,170,.14); padding: 19px 0 25px; display: flex; justify-content: space-between; gap: 20px; color: #7f9198; font-size: 10px; }
+    .text-link { color: #a9c3bd; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+    @media (max-width: 950px) { .hero { grid-template-columns: 1fr; gap: 25px; padding-top: 45px; }.hero-card { min-height: 235px; }.stage-grid { grid-template-columns: repeat(2,1fr); }.people { grid-template-columns: repeat(2,1fr); } }
+    @media (max-width: 660px) {
+      .shell { width: min(100% - 28px, 540px); }.topbar { min-height: 65px; }.nav { gap: 12px; }.nav a:not(.repo-link) { display: none; }.nav .repo-link { padding: 8px 10px; }
+      .hero { padding: 38px 0 30px; }.hero-copy { font-size: 13px; }.hero-card { padding: 19px; }.metrics { grid-template-columns: repeat(2,1fr); margin-bottom: 48px; }.metric { padding: 13px; }.metric b { font-size: 17px; }
+      .section-head { display: block; }.section-desc { margin-top: 8px; }.stage-grid, .content-grid { grid-template-columns: 1fr; }.stage { min-height: 0; }.people { grid-template-columns: 1fr 1fr; gap: 8px; }.person { padding: 12px; }.footer { display: block; }.footer span { display: block; margin-bottom: 5px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <header class="topbar shell">
+    <a class="brand" href="#top" aria-label="Security Workflow home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 2.8 20 6v5.4c0 5-3.3 8.2-8 10-4.7-1.8-8-5-8-10V6l8-3.2Z" stroke="currentColor" stroke-width="1.6"/><path d="m8.4 12.2 2.2 2.2 4.9-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span><span class="brand-name">SECURITY WORKFLOW</span><span class="brand-sub">Central CI/CD control plane</span></span>
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="#pipeline">Pipeline</a><a href="#runs">Live runs</a><a href="#contributors">Contributors</a>
+      <a class="repo-link" href="https://github.com/ci-cd-guru-s/security_workflow" target="_blank" rel="noreferrer">Repository ↗</a>
+    </nav>
+  </header>
+
+  <main id="top" class="shell">
+    <section class="hero" aria-labelledby="hero-title">
+      <div>
+        <div class="eyebrow"><span class="pulse" aria-hidden="true"></span> Release assurance · reusable security</div>
+        <h1 id="hero-title">From code change to verified rollout.</h1>
+        <p class="hero-copy">A clear view of the shared security gates protecting source, dependencies, release artifacts, and GitOps promotion. Checks run where they belong; deployment remains an approved team action.</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#pipeline">Explore the pipeline <span aria-hidden="true">↓</span></a>
+          <button class="button button-secondary" type="button" id="refresh-top">Refresh live runs</button>
+        </div>
+      </div>
+      <aside class="hero-card" aria-label="Release gate summary">
+        <div class="card-top"><span class="card-label">Promotion policy</span><span class="live-pill"><span class="pulse" aria-hidden="true"></span> evidence required</span></div>
+        <div class="signal" aria-hidden="true"><span></span><span></span><span></span><span></span><i class="signal-dot"></i></div>
+        <h2>Verify first. Promote after.</h2>
+        <p>Published artifacts must be scanned, inventoried, signed, and verified before a GitOps change can proceed.</p>
+        <div class="gate-line"><strong>GATE 04</strong><span>release evidence → signature → approved rollout</span></div>
+      </aside>
+    </section>
+
+    <section class="metrics" aria-label="Workflow summary">
+      <div class="metric"><b>14</b><span>Reusable workflow paths</span></div>
+      <div class="metric"><b>4 gates</b><span>Source · release · GitOps · staging</span></div>
+      <div class="metric"><b>Digest-first</b><span>Artifact identity for promotion</span></div>
+      <div class="metric"><b>Human approved</b><span>Staging and rollout boundaries</span></div>
+    </section>
+
+    <section id="pipeline" class="pipeline">
+      <div class="section-head">
+        <div><div class="section-kicker">Control path</div><h2 class="section-title">Security gates, in order</h2></div>
+        <p class="section-desc">Each gate has a defined purpose and a failure path. Expand a stage to see what it checks and what must happen next.</p>
+      </div>
+      <div class="stage-grid">
+        <article class="stage">
+          <div class="stage-top"><span class="stage-index">01 / CHANGE</span><span class="stage-icon" aria-hidden="true">⌁</span></div>
+          <h3>Pull request</h3>
+          <p>Block unsafe changes before application builds or deployment credentials are available.</p>
+          <div class="tag-list"><span class="tag">Secrets</span><span class="tag">SAST</span><span class="tag">Dependencies</span><span class="tag">IaC</span></div>
+          <details><summary>Checks and policy</summary><div class="details-copy">Gitleaks, Semgrep, Trivy filesystem/config, and zizmor run in parallel. Optional Hadolint checks a repository-relative Dockerfile. Required checks fail closed; no deploy or registry-write credentials belong in this stage.</div></details>
+        </article>
+        <article class="stage">
+          <div class="stage-top"><span class="stage-index">02 / EVIDENCE</span><span class="stage-icon" aria-hidden="true">◈</span></div>
+          <h3>Build and release</h3>
+          <p>Scan the image built in the job, publish on a protected branch, and bind evidence to its digest.</p>
+          <div class="tag-list"><span class="tag">Trivy</span><span class="tag">CycloneDX</span><span class="tag">Cosign</span></div>
+          <details><summary>Checks and policy</summary><div class="details-copy">Release evidence scans the published digest, generates an SBOM, signs with keyless Cosign, and verifies the expected workflow identity. Tags are not accepted as deployment identity.</div></details>
+        </article>
+        <article class="stage">
+          <div class="stage-top"><span class="stage-index">03 / PROMOTION</span><span class="stage-icon" aria-hidden="true">⌘</span></div>
+          <h3>GitOps review</h3>
+          <p>Validate rendered manifests and confirm each image is the expected signed digest.</p>
+          <div class="tag-list"><span class="tag">Kustomize</span><span class="tag">Kubeconform</span><span class="tag">Policy</span><span class="tag">Signature</span></div>
+          <details><summary>Checks and policy</summary><div class="details-copy">Render the overlay, validate Kubernetes and custom resource schemas, reject unsafe workload settings, and verify images against a trusted producer map before an approved Argo CD rollout.</div></details>
+        </article>
+        <article class="stage">
+          <div class="stage-top"><span class="stage-index">04 / STAGING</span><span class="stage-icon" aria-hidden="true">◎</span></div>
+          <h3>Post-deploy</h3>
+          <p>Run a passive baseline only against explicitly authorized staging HTTPS.</p>
+          <div class="tag-list"><span class="tag">ZAP baseline</span><span class="tag">Manual trigger</span><span class="tag">Runtime follow-up</span></div>
+          <details><summary>Checks and policy</summary><div class="details-copy">DAST is an opt-in protected-branch manual run. It does not target production or perform active attacks. Runtime monitoring, network policy, and admission controls remain deployment-team responsibilities.</div></details>
+        </article>
+      </div>
+    </section>
+
+    <section id="runs" class="content-grid">
+      <div class="panel">
+        <div class="panel-head"><strong>Latest repository Actions</strong><span id="run-updated" aria-live="polite">Connecting to public GitHub API…</span></div>
+        <div class="runs" id="runs-list" aria-live="polite"><div class="empty">Loading recent workflow runs…</div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><strong>Workflow catalog</strong><span>Reusable entry points</span></div>
+        <div class="workflow-list">
+          <a class="workflow-link" href="https://github.com/ci-cd-guru-s/security_workflow/blob/main/.github/workflows/security.yml" target="_blank" rel="noreferrer"><span><strong>Central Security Gate</strong><small>Source, dependency, IaC and workflow checks</small></span><i aria-hidden="true">↗</i></a>
+          <a class="workflow-link" href="https://github.com/ci-cd-guru-s/security_workflow/blob/main/.github/workflows/release-evidence.yml" target="_blank" rel="noreferrer"><span><strong>Release Evidence</strong><small>Digest scan, SBOM, sign and verify</small></span><i aria-hidden="true">↗</i></a>
+          <a class="workflow-link" href="https://github.com/ci-cd-guru-s/security_workflow/blob/main/.github/workflows/kubernetes.yml" target="_blank" rel="noreferrer"><span><strong>Kubernetes Validation</strong><small>Render, schemas and workload policy</small></span><i aria-hidden="true">↗</i></a>
+          <a class="workflow-link" href="https://github.com/ci-cd-guru-s/security_workflow/blob/main/.github/workflows/dast.yml" target="_blank" rel="noreferrer"><span><strong>Authorized Staging DAST</strong><small>Manual passive baseline only</small></span><i aria-hidden="true">↗</i></a>
+          <a class="workflow-link" href="https://github.com/ci-cd-guru-s/security_workflow/blob/main/docs/VALIDATION.md" target="_blank" rel="noreferrer"><span><strong>Adoption checklist</strong><small>Hosted validation before enforcement</small></span><i aria-hidden="true">↗</i></a>
+        </div>
+      </div>
+    </section>
+
+    <section id="contributors">
+      <div class="section-head">
+        <div><div class="section-kicker">Work and attribution</div><h2 class="section-title">People behind the workflow</h2></div>
+        <p class="section-desc">Original security workflows and the later DevSecOps extension stay credited as separate contributions.</p>
+      </div>
+      <div class="people">
+        <article class="person"><div class="role">Original workflow</div><h3><a class="text-link" href="https://github.com/bilaladil736" target="_blank" rel="noreferrer">Bilal Adil ↗</a></h3><p>Secret scanning, reusable SAST, permissions, and Trivy workflow updates.</p></article>
+        <article class="person"><div class="role">Original workflow</div><h3><a class="text-link" href="https://github.com/fahadAli195" target="_blank" rel="noreferrer">Fahad Ali ↗</a></h3><p>Initial dependency scanner and reusable workflow refactor.</p></article>
+        <article class="person"><div class="role">Original workflow</div><h3><a class="text-link" href="https://github.com/mujeebllc" target="_blank" rel="noreferrer">mujeebllc ↗</a></h3><p>Initial repository CI commit.</p></article>
+        <article class="person highlight"><div class="role">DevSecOps extension</div><h3><a class="text-link" href="https://github.com/hassanali-30" target="_blank" rel="noreferrer">Hassan Ali ↗</a></h3><p>Central security architecture, release evidence, signed artifacts, GitOps checks, and documentation.</p></article>
+      </div>
+    </section>
+
+    <div class="footer">
+      <span>Security Workflow · Dashboard for the reusable control plane</span>
+      <span>Repository settings and deployments are not changed by this dashboard.</span>
+    </div>
+  </main>
+
+  <script>
+    const repo = "ci-cd-guru-s/security_workflow";
+    const endpoint = "https://api.github.com/repos/" + repo + "/actions/runs?per_page=8";
+    const list = document.getElementById("runs-list");
+    const updated = document.getElementById("run-updated");
+    const refreshButtons = [document.getElementById("refresh-top")];
+
+    function badgeFor(run) {
+      if (run.status !== "completed") return { text: run.status || "unknown", css: "running" };
+      const result = run.conclusion || "unknown";
+      if (result === "success") return { text: "passed", css: "success" };
+      if (result === "failure" || result === "timed_out" || result === "action_required") return { text: result.replaceAll("_", " "), css: "failure" };
+      if (result === "cancelled" || result === "skipped") return { text: result, css: "unknown" };
+      return { text: result, css: "unknown" };
+    }
+
+    function formatDate(value) {
+      if (!value) return "Time unavailable";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "Time unavailable";
+      return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+    }
+
+    function renderRuns(runs) {
+      list.replaceChildren();
+      if (!runs.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = "No workflow runs were returned for this repository.";
+        list.append(empty);
+        return;
+      }
+      for (const run of runs) {
+        const row = document.createElement("a");
+        row.className = "run-row";
+        row.href = run.html_url;
+        row.target = "_blank";
+        row.rel = "noreferrer";
+        const left = document.createElement("div");
+        const title = document.createElement("div");
+        title.className = "run-title";
+        title.textContent = run.display_title || run.name || "Workflow run";
+        const meta = document.createElement("div");
+        meta.className = "run-meta";
+        meta.textContent = (run.name || "Workflow") + " · " + (run.event || "event") + " · " + (run.head_branch || "branch") + " · " + formatDate(run.updated_at);
+        left.append(title, meta);
+        const badge = document.createElement("span");
+        const status = badgeFor(run);
+        badge.className = "status " + status.css;
+        badge.textContent = status.text;
+        row.append(left, badge);
+        list.append(row);
+      }
+    }
+
+    async function refreshRuns() {
+      for (const button of refreshButtons) {
+        button.disabled = true;
+        button.textContent = "Refreshing…";
+      }
+      updated.textContent = "Checking recent runs";
+      try {
+        const response = await fetch(endpoint, { headers: { Accept: "application/vnd.github+json" } });
+        if (!response.ok) throw new Error("GitHub returned " + response.status);
+        const payload = await response.json();
+        renderRuns(payload.workflow_runs || []);
+        updated.textContent = "Updated " + new Date().toLocaleTimeString();
+      } catch (error) {
+        list.replaceChildren();
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = "Live status is unavailable right now. Open the Actions page to check runs.";
+        const link = document.createElement("a");
+        link.className = "text-link";
+        link.href = "https://github.com/" + repo + "/actions";
+        link.target = "_blank";
+        link.rel = "noreferrer";
+        link.textContent = " Open Actions ↗";
+        empty.append(link);
+        list.append(empty);
+        updated.textContent = "Connection unavailable";
+      } finally {
+        for (const button of refreshButtons) {
+          button.disabled = false;
+          button.textContent = "Refresh live runs";
+        }
+      }
+    }
+
+    for (const button of refreshButtons) button.addEventListener("click", refreshRuns);
+    refreshRuns();
+  </script>
+</body>
+</html>

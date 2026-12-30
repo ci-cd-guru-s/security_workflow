@@ -1,0 +1,18 @@
+# Fragment for existing trusted service CI jobs. Not a standalone workflow.
+# Existing build-push job must expose a full ghcr.io/...@sha256:... image output,
+# occur only after the source gate, application tests and local image scan,
+# and run on a protected default branch.
+jobs:
+  release-evidence:
+    needs: [build-push]
+    if: github.event_name == 'push' && github.ref_protected
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: ci-cd-guru-s/security_workflow/.github/workflows/release-evidence.yml@REVIEWED_COMMIT_SHA
+    with:
+      image: ${{ needs.build-push.outputs.image }}
+      certificate-identity: ${{ vars.RELEASE_CERTIFICATE_IDENTITY }}
+# Add release-evidence to needs of the existing GitOps PR job.
+# Verify exact signer identity from a trusted test release before production.

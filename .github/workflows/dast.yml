@@ -1,0 +1,27 @@
+name: Authorized staging DAST (passive baseline)
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Require manual protected-branch run and approved HTTPS staging URL
+        env:
+          TARGET: ${{ vars.SECURITY_DAST_URL }}
+          EVENT: ${{ github.event_name }}
+          PROTECTED: ${{ github.ref_protected }}
+        run: |
+          set -euo pipefail
+          [[ "$EVENT" == workflow_dispatch && "$PROTECTED" == true ]]
+          [[ "$TARGET" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/$ ]]
+      - uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: ${{ vars.SECURITY_DAST_URL }}
+          docker_name: ghcr.io/zaproxy/zaproxy:2.16.1
+          cmd_options: '-m 2'
+          fail_action: true
+          allow_issue_writing: false
+          artifact_name: staging-dast-${{ github.run_id }}-${{ github.run_attempt }}

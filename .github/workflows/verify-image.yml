@@ -1,0 +1,61 @@
+name: Verify published image signature
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: GHCR image with immutable sha256 digest
+        type: string
+        required: true
+      certificate-identity:
+        description: Exact expected GitHub Actions certificate identity URI (no wildcard)
+        type: string
+        required: true
+permissions:
+  contents: read
+  packages: read
+jobs:
+  signature:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Validate image and release context
+        env:
+          IMAGE: ${{ inputs.image }}
+          IDENTITY: ${{ inputs.certificate-identity }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PROTECTED: ${{ github.ref_protected }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$ ]]
+          [[ "$IMAGE" == "ghcr.io/${OWNER,,}/"* ]]
+          [[ "$IDENTITY" =~ ^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml@refs/(heads|tags)/[A-Za-z0-9._/-]+$ ]]
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: sigstore/cosign-installer@d7543c93d881b35a8faa02e8e3605f69b7a1ce62 # v3.10.0
+        with:
+          cosign-release: v2.6.0
+      - name: Verify published image signature
+        id: report
+        env:
+          IMAGE: ${{ inputs.image }}
+          IDENTITY: ${{ inputs.certificate-identity }}
+        run: |
+          set -euo pipefail
+          cosign verify --certificate-identity "$IDENTITY" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$IMAGE" > "$RUNNER_TEMP/signature.json"
+          python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])); assert isinstance(r,list) and r' "$RUNNER_TEMP/signature.json"
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - name: Retain scan evidence
+        if: ${{ always() && steps.report.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verify-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/signature.json
+          if-no-files-found: error
+          retention-days: 14

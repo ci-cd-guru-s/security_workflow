@@ -1,63 +1,53 @@
 # CI/CD Gurus | Security Workflow
 
-Centralized, reusable GitHub Actions security workflows for the organization's application and GitOps repositories. The repository provides a common entry point for security scanning and a proposed DevSecOps architecture that extends checks from source code through release and deployment.
+Central, reusable GitHub Actions for the Notes application repositories. The security repository owns policy and reusable jobs; the service repositories keep their build and deployment workflows.
 
-## Workflow architecture
+> **Rollout status:** the centralized workflow implementation is ready for staged adoption. Existing consumer repositories and deployment settings are not changed by this repository. Run hosted integration tests before enforcing the new gates in production.
+
+## Flow
 
 ```mermaid
 flowchart TD
-    A[Code change / Pull request] --> B[Source security checks]
-    B --> C[Secret detection]
-    B --> D[Static analysis]
-    B --> E[Dependency vulnerability scanning]
-    C --> F{Security Gate}
-    D --> F
-    E --> F
-    F -->|Fail| G[Review and remediate]
-    F -->|Pass| H[Build and test]
-    H --> I[Container security scan]
-    I --> J[Publish immutable image digest]
-    J --> K[SBOM and signature verification]
-    K --> L{Release Gate}
-    L -->|Fail| G
-    L -->|Pass| M[GitOps security validation]
-    M --> N[Approved deployment]
-    N --> O[Authorized staging testing]
-    O --> P[Runtime security monitoring]
+    PR[Pull request / code change] --> G[Central source security gate]
+    G --> S[Secrets and SAST]
+    G --> D[Dependency and IaC scan]
+    G --> A[Workflow and Dockerfile audit]
+    S --> Q{All required checks pass?}
+    D --> Q
+    A --> Q
+    Q -->|No| F[Fix or formally review exception]
+    Q -->|Yes| B[Tests and local image build/scan]
+    B --> P[Protected branch publish to GHCR]
+    P --> E[Scan exact published digest and create SBOM]
+    E --> C[Sign and verify with Cosign]
+    C --> R{Release Gate passes?}
+    R -->|No| F
+    R -->|Yes| M[GitOps PR references digest]
+    M --> K[Render, validate CRD schemas and workload policy]
+    K --> O[Approved Argo CD rollout]
+    O --> Z[Authorized staging DAST and runtime monitoring]
 ```
 
-The diagram represents the **target security design**, not a claim that every control is active on the default branch.
+## Available workflows
 
-## Current default branch
+The original Gitleaks, Semgrep, and Trivy dependency workflow paths are retained. The additional Trivy compatibility entry point supports existing callers referring to `trivy.yml`.
 
-| Workflow | Purpose |
-|---|---|
-| [Gitleaks](.github/workflows/gitleaks.yml) | Secret detection in Git history |
-| [Semgrep](.github/workflows/semgrep.yml) | Static application security testing (SAST) |
-| [Trivy](.github/workflows/trivy-dependencies.yml) | Dependency, configuration and supported image scanning |
-
-Existing reusable workflows expose a `workflow_call` interface and use SARIF reporting. Their current behavior and scanner versions remain unchanged by this README update. Review the implementation before relying on it as a mandatory production gate.
-
-## Enhanced security workflow
-
-The [hardened security workflow branch](https://github.com/ci-cd-guru-s/security_workflow/tree/feat/hardened-reusable-security-workflow) contains the proposed implementation of 14 workflow files, including:
-
-| Security control | Technology |
-|---|---|
-| Secret detection | Gitleaks |
-| Source code analysis | Semgrep |
-| Dependency, image and configuration scanning | Trivy |
-| GitHub Actions security | zizmor |
-| Dockerfile linting | Hadolint |
-| Software bill of materials | CycloneDX |
-| Image signing and verification | Cosign |
-| GitOps manifest validation | Kustomize and Kubeconform |
-| Kubernetes workload security | Policy checks |
-| Authorized staging security testing | OWASP ZAP |
-| Required security and release gates | GitHub Actions |
-| Action dependency updates | Dependabot |
-
-The enhanced branch also provides a compatibility entry point for Trivy callers, evidence validation, artifact retention, pinned external action references, documentation, and automated contract tests. It is **not merged into main**. Hosted integration tests and approvals are required before production adoption.
+| File | Purpose | Blocking behavior |
+|---|---|---|
+| `security.yml` | Combined PR source security checks | Every required job must succeed |
+| `gitleaks.yml` | Redacted Git history secret scanning, no commercial action license | Findings block by default |
+| `semgrep.yml` | SAST (Semgrep CE) | ERROR/HIGH/CRITICAL findings block by default; analysis errors always block |
+| `trivy-dependencies.yml` | Filesystem dependency, IaC config or published image scans | HIGH/CRITICAL by default; scanner errors always block |
+| `trivy.yml` | Compatibility alias for existing frontend and database callers | Same inputs and behavior |
+| `workflow-audit.yml` | zizmor offline GitHub Actions audit | HIGH findings block |
+| `dockerfile.yml` | Hadolint for a repository-relative Dockerfile | Error findings block |
+| `sbom.yml` | Scan published GHCR digest and produce CycloneDX SBOM | HIGH/CRITICAL or invalid/missing output blocks |
+| `sign-image.yml` | Keyless Cosign signing and identity verification | Only protected default-branch push; exact digest and identity |
+| `verify-image.yml` | Read-only Cosign signature verification | Invalid/missing signature blocks |
+| `release-evidence.yml` | Scan and SBOM, sign, verify, then release gate | All three must succeed |
+| `kubernetes.yml` | Kustomize render, Kubeconform schemas and workload policy | Invalid schema, mutable image, privileged or unsafe host access blocks |
+| `dast.yml` | Explicitly configured, authorized HTTPS staging ZAP passive baseline | Manual protected-branch run only |
+| `self-test.yml` | Offline workflow contract and policy checks | Test failure blocks |
 
 ## Secure development lifecycle
 
@@ -72,27 +62,79 @@ The enhanced branch also provides a compatibility entry point for Trivy callers,
 
 Application-layer and operational controls require implementation in their respective services and infrastructure. The shared workflow repository does not deploy or configure them automatically.
 
-## Repository integration
+## Integration
 
-| Repository | Responsibility |
+Use `examples/` as templates. Replace `REVIEWED_COMMIT_SHA` with the full SHA of the central repository commit approved for production. Do **not** use `@main` for new consumers. Set caller permissions to the permissions requested by the called workflow. Configure GitHub code scanning before enabling SARIF; pass `upload-sarif: false` to retain run artifacts only when code scanning is unavailable. Do not use `secrets: inherit` for new scanning callers.
+
+Existing callers passing Trivy `exit-code: '0'` remain report-only for vulnerability findings; execution failures still fail. The default for new Trivy calls is deliberately changed from report-only to blocking. Gitleaks and Semgrep also enforce blocking by default. Test existing workflows and triage their findings before enabling required checks.
+
+See [architecture and adoption](docs/SECURITY_FLOW.md), [policy and incident response](docs/SECURITY_POLICY.md), [validation checklist](docs/VALIDATION.md), and [security disclosure](SECURITY.md).
+
+## Quick start
+
+Add a workflow such as `.github/workflows/security.yml` to a **consumer repository** after the security team has approved the central workflow revision. This example pins the reviewed initial implementation commit rather than a floating branch.
+
+```yaml
+name: Source security
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 2 * * 1'
+
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+
+jobs:
+  security:
+    uses: ci-cd-guru-s/security_workflow/.github/workflows/security.yml@915776bf299fdd9b67724d692c871d8d65584eb5
+    with:
+      dockerfile: Dockerfile
+      scan-config: true
+      upload-sarif: true
+```
+
+Set `dockerfile: ''` when the repository does not contain a Dockerfile. If GitHub code scanning is unavailable, set `upload-sarif: false`. No inherited secrets are needed by the source security gate.
+
+### Repository integration
+
+| Consumer repository | Recommended integration |
 |---|---|
-| [notes-frontend](https://github.com/ci-cd-guru-s/notes-frontend) | Frontend application and container build |
-| [note-backend](https://github.com/ci-cd-guru-s/note-backend) | API, application tests and backend container |
-| [notes-database](https://github.com/ci-cd-guru-s/notes-database) | Database image and schema |
-| [notes-gitops](https://github.com/ci-cd-guru-s/notes-gitops) | Kubernetes manifests and GitOps delivery |
+| [notes-frontend](https://github.com/ci-cd-guru-s/notes-frontend) | [Source security example](examples/notes-frontend.yml); scan and verify the container before updating GitOps |
+| [note-backend](https://github.com/ci-cd-guru-s/note-backend) | [Source security example](examples/note-backend.yml); retain API tests and dependency audit |
+| [notes-database](https://github.com/ci-cd-guru-s/notes-database) | [Source security example](examples/notes-database.yml); scan the database image and verify its digest |
+| [notes-gitops](https://github.com/ci-cd-guru-s/notes-gitops) | [GitOps example](examples/notes-gitops.yml); validate manifests and verify trusted image signatures |
 
-Integration examples are available in the enhanced branch. Consumers should pin an approved central workflow revision by full commit SHA, configure least-privilege permissions and code scanning, and validate findings in a test repository before enforcing required checks.
+For protected release builds, see the [release job example](examples/release-jobs.yml). The release gate runs after publishing an immutable GHCR image digest and must succeed before creating a GitOps update. The [staging DAST example](examples/staging-dast.yml) requires explicit authorization and a configured staging URL.
 
-## Documentation
+## Findings and evidence
 
-The enhanced branch includes the following review material:
+- Required scanners and gates fail when they encounter blocking findings, execution errors, or invalid required evidence.
+- Validated reports are retained as workflow artifacts for 14 days; supported SARIF findings can also appear in the GitHub Security tab when enabled.
+- Secret findings are sanitized before report upload. Confirmed credentials must be revoked or rotated, not copied into public issues.
+- Exceptions require documented risk acceptance, a named owner, a narrow scope, and an expiry date. See the [security policy](docs/SECURITY_POLICY.md).
 
-- [Complete workflow README and quick start](https://github.com/ci-cd-guru-s/security_workflow/blob/feat/hardened-reusable-security-workflow/README.md)
-- [Security architecture and adoption](https://github.com/ci-cd-guru-s/security_workflow/blob/feat/hardened-reusable-security-workflow/docs/SECURITY_FLOW.md)
-- [Security policy and incident response](https://github.com/ci-cd-guru-s/security_workflow/blob/feat/hardened-reusable-security-workflow/docs/SECURITY_POLICY.md)
-- [Testing and validation checklist](https://github.com/ci-cd-guru-s/security_workflow/blob/feat/hardened-reusable-security-workflow/docs/VALIDATION.md)
-- [Consumer workflow examples](https://github.com/ci-cd-guru-s/security_workflow/tree/feat/hardened-reusable-security-workflow/examples)
+## Adoption checklist
 
-## Reporting security issues
+- [ ] Run contract tests and review upstream scanner versions and action pins.
+- [ ] Run hosted smoke tests in a disposable repository, including failing scan fixtures.
+- [ ] Approve the central workflow revision and pin callers to its commit SHA.
+- [ ] Enable applicable code scanning and GHCR package permissions.
+- [ ] Require the source and release gates on the appropriate protected branches.
+- [ ] Vendor CRD schemas matching the deployed Kubernetes extensions and verify trusted image identities.
+- [ ] Authorize and configure staging DAST separately.
 
-Report security issues privately to the repository maintainers. Do not publish credentials, confidential personnel data, internal infrastructure details, or sensitive logs in public issues.
+The shared repository does not automatically alter or deploy any consumer repository. Report security concerns privately to maintainers; never publish credentials, personal data, internal infrastructure details, or sensitive logs in public issues. Existing release and GitOps workflows must be integrated and tested by their maintainers.
+
+## Local tests
+
+```sh
+python -m pip install PyYAML==6.0.2
+python -m unittest discover -s tests -v
+```
+
+These tests validate workflow structure, action pins, shell syntax and fail-closed guard behavior. They do not replace GitHub-hosted integration runs.

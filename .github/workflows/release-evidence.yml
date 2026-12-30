@@ -1,0 +1,62 @@
+name: Container release evidence
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Already published GHCR image digest
+        type: string
+        required: true
+      certificate-identity:
+        description: Exact expected GitHub Actions identity
+        type: string
+        required: true
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+jobs:
+  scan-and-sbom:
+    uses: ./.github/workflows/sbom.yml
+    permissions:
+      contents: read
+      packages: read
+    with:
+      image: ${{ inputs.image }}
+  sign:
+    needs: scan-and-sbom
+    uses: ./.github/workflows/sign-image.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      image: ${{ inputs.image }}
+      certificate-identity: ${{ inputs.certificate-identity }}
+  verify:
+    needs: sign
+    uses: ./.github/workflows/verify-image.yml
+    permissions:
+      contents: read
+      packages: read
+    with:
+      image: ${{ inputs.image }}
+      certificate-identity: ${{ inputs.certificate-identity }}
+  release-gate:
+    name: Release Gate
+    if: always()
+    needs: [scan-and-sbom, sign, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require complete release evidence
+        env:
+          SCAN_SBOM: ${{ needs.scan-and-sbom.result }}
+          SIGN: ${{ needs.sign.result }}
+          VERIFY: ${{ needs.verify.result }}
+        run: |
+          set -euo pipefail
+          for status in "$SCAN_SBOM" "$SIGN" "$VERIFY"; do
+            [[ "$status" == success ]] || exit 1
+          done
+          echo "Image scan, SBOM and verified signature passed." >> "$GITHUB_STEP_SUMMARY"

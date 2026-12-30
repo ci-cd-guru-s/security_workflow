@@ -1,0 +1,23 @@
+# Copy to caller after vendoring CRD schemas. Replace REVIEWED_COMMIT_SHA.
+name: GitOps security
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '37 2 * * 1'
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+jobs:
+  source:
+    uses: ci-cd-guru-s/security_workflow/.github/workflows/security.yml@REVIEWED_COMMIT_SHA
+    with:
+      upload-sarif: true
+  manifests:
+    uses: ci-cd-guru-s/security_workflow/.github/workflows/kubernetes.yml@REVIEWED_COMMIT_SHA
+    with:
+      overlay: kubernetes/notes-app/base
+      schema-dir: schemas
+# Add one verify-image job per deployed digest using a protected producer identity map.
+# Require all GitOps checks before Argo CD sync.

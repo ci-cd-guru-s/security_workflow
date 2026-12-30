@@ -1,0 +1,9 @@
+# Use only in an authorized staging caller, after setting SECURITY_DAST_URL.
+name: Staging passive DAST
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline:
+    uses: ci-cd-guru-s/security_workflow/.github/workflows/dast.yml@REVIEWED_COMMIT_SHA

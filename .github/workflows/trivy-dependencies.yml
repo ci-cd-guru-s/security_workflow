@@ -1,56 +1,100 @@
-name: Reusable Trivy Scan
-
+name: Reusable Trivy scan
 on:
   workflow_call:
     inputs:
       scan-type:
-        description: 'Type of scan (fs, config, image)'
-        required: false
-        default: 'fs'
+        description: fs, config, or image
         type: string
+        default: fs
       scan-ref:
-        description: 'Path to scan (for fs/config) or image reference (for image)'
-        required: false
+        description: Repository-relative path or published OCI image reference
+        type: string
         default: '.'
-        type: string
       severity:
-        description: 'Severities to report'
-        required: false
-        default: 'CRITICAL,HIGH'
+        description: Comma-separated severity filter
         type: string
+        default: CRITICAL,HIGH
       exit-code:
-        description: 'Exit code when findings are found (0 = report-only, 1 = fail)'
-        required: false
-        default: '0'
+        description: '0 = report findings; 1 = block findings (scanner failures always block)'
         type: string
-
+        default: '1'
+      upload-sarif:
+        description: Upload results to GitHub code scanning
+        type: boolean
+        default: true
 permissions:
   contents: read
-  security-events: write   # Required to upload SARIF to Code Scanning
-  actions: read            # Required for private repos / PR comments
-
+  security-events: write
+  actions: read
 jobs:
   trivy:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v6
-
-      - name: Run Trivy Scanner
-        uses: aquasecurity/trivy-action@0.28.0
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          scan-type: ${{ inputs.scan-type }}
-          scan-ref: ${{ inputs.scan-ref }}
-          format: 'sarif'
-          output: 'trivy-results.sarif'
-          severity: ${{ inputs.severity }}
-          exit-code: ${{ inputs.exit-code }}
-          # Caching the vulnerability DB speeds up subsequent runs
-          cache: true
-
-      - name: Upload Trivy SARIF to Code Scanning
-        if: always()
-        uses: github/codeql-action/upload-sarif@v4
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Install patched Trivy
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
         with:
-          sarif_file: 'trivy-results.sarif'
-          category: 'trivy'
+          version: v0.70.0
+          cache: false
+      - name: Run scanner and enforce policy
+        id: report
+        shell: bash
+        env:
+          SCAN_TYPE: ${{ inputs.scan-type }}
+          SCAN_REF: ${{ inputs.scan-ref }}
+          SEVERITY: ${{ inputs.severity }}
+          EXIT_MODE: ${{ inputs.exit-code }}
+        run: |
+          set -euo pipefail
+          [[ "$EXIT_MODE" =~ ^[01]$ ]] || { echo "Invalid exit-code"; exit 1; }
+          [[ "$SEVERITY" =~ ^(UNKNOWN|LOW|MEDIUM|HIGH|CRITICAL)(,(UNKNOWN|LOW|MEDIUM|HIGH|CRITICAL))*$ ]] || exit 1
+          case "$SCAN_TYPE" in
+            fs|config)
+              [[ "$SCAN_REF" != /* ]] || exit 1
+              target=$(realpath -e -- "$GITHUB_WORKSPACE/$SCAN_REF")
+              [[ "$target" == "$GITHUB_WORKSPACE" || "$target" == "$GITHUB_WORKSPACE/"* ]] || exit 1
+              ;;
+            image)
+              [[ "$SCAN_REF" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/:@-]*$ ]] || exit 1
+              target="$SCAN_REF"
+              ;;
+            *) echo "Unsupported scan-type"; exit 1 ;;
+          esac
+          flags=()
+          if [[ "$SCAN_TYPE" != config ]]; then flags+=(--scanners vuln); fi
+          cd "$RUNNER_TEMP"
+          rc=0
+          trivy "$SCAN_TYPE" "${flags[@]}" --cache-dir "$RUNNER_TEMP/trivy-cache" --ignorefile /dev/null \
+            --severity "$SEVERITY" --exit-code 42 --format json --output trivy.json --timeout 15m "$target" || rc=$?
+          if [[ "$rc" != 0 && "$rc" != 42 ]]; then exit "$rc"; fi
+          python3 -I - <<'CHECK_REPORT'
+          import json
+          r=json.load(open("trivy.json"))
+          if not isinstance(r.get("SchemaVersion"), int) or "ArtifactName" not in r or not isinstance(r.get("Results", []), list):
+              raise SystemExit("Invalid Trivy report")
+          CHECK_REPORT
+          trivy convert --format sarif --output trivy-results.sarif trivy.json
+          python3 -I -c 'import json; r=json.load(open("trivy-results.sarif")); assert r["version"] == "2.1.0" and isinstance(r["runs"],list)'
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          if [[ "$rc" == 42 ]]; then
+            echo "::warning::Trivy found issues at the requested severities."
+            if [[ "$EXIT_MODE" == 1 ]]; then exit 1; fi
+          fi
+      - name: Retain scan evidence
+        if: ${{ always() && steps.report.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: trivy-${{ inputs.scan-type }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/trivy-results.sarif
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload to code scanning (when enabled)
+        if: ${{ always() && inputs.upload-sarif && steps.report.outputs.ready == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false) && github.actor != 'dependabot[bot]' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-results.sarif
+          category: trivy-${{ inputs.scan-type }}
